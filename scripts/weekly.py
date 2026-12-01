@@ -7,7 +7,6 @@ from urllib.parse import quote, urlencode
 
 
 START = date(2026, 11, 23)
-WEEK = timedelta(days=7)
 MEMBERS = {
     "王浩东": "wang-haodong", "林健": "lin-jian", "游嘉玮": "you-jiawei",
     "刘千里": "liu-qianli", "米家志": "mi-jiazhi", "吴鹏飞": "wu-pengfei", "胡揚嘉": "hu-yangjia",
@@ -107,7 +106,6 @@ def read_report(path, placeholder):
 
 def build_weekly(source, repo, shell, write):
     current = max(START, current_monday())
-    weeks = [START + n * WEEK for n in reversed(range((current - START).days // 7 + 1))]
     template = (source / "TEMPLATE.md").read_text(encoding="utf-8").strip()
     reports = {}
     existing = set()
@@ -120,6 +118,8 @@ def build_weekly(source, repo, shell, write):
         report = read_report(path, template.splitlines()[0])
         if report:
             reports[key] = report
+
+    weeks = sorted({week for week, _ in existing if week <= current}, reverse=True)
 
     guide = f"{repo}/blob/main/content/weekly/README.md"
     paths = []
@@ -164,8 +164,13 @@ def build_weekly(source, repo, shell, write):
                 f'<section aria-label="全组周报"><div class="w-bar"><div><h2><a href="{week}.html">{week_label(week)}</a></h2>'
                 f'<p>{count(week)}</p></div>{list_weeks(week)}</div><ul class="w-rows">{rows}</ul></section>')
         publish(f"weekly/{week}.html", week_label(week) + " · 组员周报", count(week), body)
-        if week == current:
+        if week == weeks[0]:
             publish("weekly/index.html", "组员周报", week_label(week) + " · " + count(week), body)
+
+    if not weeks:
+        body = (f'<header class="w-heading"><h1>组员周报</h1><a class="primary-link" href="{guide}">提交周报</a></header>'
+                '<p>暂无已提交的周报。</p>')
+        publish("weekly/index.html", "组员周报", "暂无已提交的周报。", body)
 
     for name, slug in MEMBERS.items():
         rows = "".join(
@@ -176,6 +181,9 @@ def build_weekly(source, repo, shell, write):
                 f'<ul class="w-rows w-history">{rows}</ul>')
         publish(f"weekly/members/{slug}.html", f"{name}的周报", f"{name}历周的进展、问题与下周计划。", body)
 
-    teaser = (f'<aside class="wrap w-teaser" aria-label="本周周报"><a href="weekly/index.html"><strong>本周周报</strong>'
-              f'<span>{week_label(current)}</span><span>{count(current)}</span><b aria-hidden="true">→</b></a></aside>')
+    teaser = ""
+    if weeks:
+        latest = weeks[0]
+        teaser = (f'<aside class="wrap w-teaser" aria-label="最新周报"><a href="weekly/index.html"><strong>最新周报</strong>'
+                  f'<span>{week_label(latest)}</span><span>{count(latest)}</span><b aria-hidden="true">→</b></a></aside>')
     return teaser, paths

@@ -24,6 +24,10 @@ def write(path,text):
  target.parent.mkdir(parents=True,exist_ok=True)
  target.write_bytes(text.encode('utf-8'))
 weekly_teaser,weekly_paths=build_weekly(ROOT/"content"/"weekly",REPO,shell,write)
+weekly_files=set(weekly_paths)
+for page in (DIST/'weekly').rglob('*.html'):
+ if page.relative_to(DIST).as_posix() not in weekly_files:
+  page.unlink()
 cards=[]
 for m in meetings:
  cards.append(f'''<article class="meeting-card" data-tags="{escape(' '.join(m['tags']),quote=True)}"><div class="card-copy"><div class="card-meta"><span class="issue">札记 {m['issue']}</span><time datetime="{m['date']}">{m['date'].replace('-',' / ')}</time></div><h3><a href="meetings/{m['date']}.html">{m['title']}</a></h3><p>{m['summary']}</p><p class="card-people">主讲 <strong>{escape(m['speaker'])}</strong></p><div class="tags">{tags(m)}</div><a class="read-link" href="meetings/{m['date']}.html" aria-label="阅读 {m['title']}">阅读本期 <span aria-hidden="true">↗</span></a></div><a class="card-image" href="meetings/{m['date']}.html" tabindex="-1" aria-hidden="true"><img src="assets/images/{m['cover']}" alt="" loading="lazy"><span>{m['type']}</span></a></article>''')

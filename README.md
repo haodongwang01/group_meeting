@@ -8,9 +8,9 @@
 
 ## 组员周报
 
-[查看本周周报](https://haodongwang01.github.io/group_meeting/weekly/) · [填写说明](content/weekly/README.md) · [Markdown 模板](content/weekly/TEMPLATE.md)
+[查看最新周报](https://haodongwang01.github.io/group_meeting/weekly/) · [填写说明](content/weekly/README.md) · [Markdown 模板](content/weekly/TEMPLATE.md)
 
-每人每周一份 Markdown，提交至 `content/weekly/周一日期/姓名.md`。归档自 2026 年 11 月 23 日开始，按北京时间划周。每次推送和每周一 00:07 的定时工作流都会构建当周页面。复核历史构建时可用环境变量 `WEEKLY_AS_OF` 指定该次发布的北京日期。周报中的材料链接请使用完整的 HTTP 或 HTTPS 地址。
+每人每周一份 Markdown，提交至 `content/weekly/周一日期/姓名.md`。归档自 2026 年 11 月 23 日开始，按北京时间划周。每次推送和每周一 00:07 的定时工作流都会重新构建；仅生成已有周报 Markdown 的周次，首页显示最近一期，删除某周全部周报后会同步移除该周页面与入口。复核历史构建时可用环境变量 `WEEKLY_AS_OF` 指定该次发布的北京日期，不发布该日期之后的周报。周报中的材料链接请使用完整的 HTTP 或 HTTPS 地址。
 
 ## 本地预览
 
