@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-11-26",
+    "issue": "07",
+    "title": "DeepSeek Harness 与 Codex：持续开发中的代码、验证与项目知识",
+    "summary": "当 Agent 持续参与开发，一次修改会成为下一次任务的依据。刘千里从 DSH 的十个案例出发，讨论如何把个人的开发判断留在项目里，供后续成员和 Agent 复用。",
+    "tags": [
+      "Coding Agent",
+      "科研开发",
+      "DSH"
+    ],
+    "type": "技术分享 · 开发经验讨论",
+    "source": "《从 DeepSeek Harness 学工程实践》分享 PPT、会后会议摘要及主讲人补充。三张示意图按分享内容重新绘制，报告数字为教学样例",
+    "cover": "2026-11-26-extract-compute.png",
+    "notice": "报告数字为教学样例。",
+    "speaker": "刘千里",
+    "contribution_label": "参与讨论",
+    "contributors": "谢欣凌、李泓睿"
+  },
+  {
     "date": "2026-11-19",
     "issue": "06",
     "title": "RLinf：强化学习训练中的 GPU 复用与流水调度",
