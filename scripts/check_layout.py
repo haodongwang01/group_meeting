@@ -90,6 +90,7 @@ for (const width of [390, 1280]) {
     return true;
   });
 }
+document.body.dataset.checkCount = String(checks.length);
 Promise.all(checks).then(results => {
   if (results.every(result => result.passed)) document.body.dataset.checked = 'yes';
 });
@@ -114,6 +115,7 @@ class ProbeResult(HTMLParser):
         super().__init__()
         self.checked = False
         self.results = []
+        self.expected = None
         self.feed(dom.decode())
 
     def handle_starttag(self, tag, attrs):
@@ -121,6 +123,8 @@ class ProbeResult(HTMLParser):
             attrs = dict(attrs)
             self.checked = attrs.get("data-checked") == "yes"
             self.results = json.loads(attrs.get("data-check-results", "[]"))
+            if "data-check-count" in attrs:
+                self.expected = int(attrs["data-check-count"])
 
 
 if __name__ == "__main__":
@@ -141,8 +145,8 @@ if __name__ == "__main__":
                     message = json.dumps(check, ensure_ascii=False).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
                     print(f"::error title=Browser check failed::{message}")
             if not result.checked:
-                if len(result.results) != 6:
-                    message = f"Only {len(result.results)} of 6 browser probes completed"
+                if result.expected is None or len(result.results) != result.expected:
+                    message = f"Completed {len(result.results)} browser probes; expected {result.expected}"
                     print(f"::error title=Incomplete browser checks::{message}" if os.environ.get("GITHUB_ACTIONS") == "true" else message)
                 raise SystemExit("Project figure, weekly roster or latest meeting failed browser checks")
             print(f"Verified weekly layout at 320/390 px and the project figure and {url} at 390/1280 px.")
