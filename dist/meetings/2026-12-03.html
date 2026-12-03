@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Evolving Infra：Agent 推理中的 PD 在线切换与 KV 复用 · 系统组研究札记</title><meta name="description" content="林健研读 Evolving Infra；米家志、刘千里讨论在线切换是否解决原有难题、收益是否依赖 GB300，以及 Agent 负载为何持续偏向 Prefill 或 Decode。"><meta name="theme-color" content="#f8faf7"><meta property="og:title" content="Evolving Infra：Agent 推理中的 PD 在线切换与 KV 复用"><meta property="og:description" content="林健研读 Evolving Infra；米家志、刘千里讨论在线切换是否解决原有难题、收益是否依赖 GB300，以及 Agent 负载为何持续偏向 Prefill 或 Decode。"><meta property="og:type" content="article"><meta property="og:url" content="https://haodongwang01.github.io/group_meeting/meetings/2026-12-03.html"><link rel="canonical" href="https://haodongwang01.github.io/group_meeting/meetings/2026-12-03.html"><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><script src="../assets/site.js" defer></script></head>
+<body id="top"><a class="skip" href="#main">跳至主要内容</a><header class="site-header"><div class="header-inner"><a class="brand" href="../index.html" aria-label="系统组研究札记首页"><span class="brand-mark" aria-hidden="true">系</span><span>系统组 <span class="brand-divider">/</span> 研究札记<small>SYSTEMS RESEARCH NOTES</small></span></a><nav aria-label="主导航"><a href="../index.html#archive">会议归档</a><a href="../weekly/index.html">组员周报</a><a href="../index.html#projects">研究项目</a><a class="about-link" href="../index.html#about">关于</a><a class="github" href="https://github.com/haodongwang01/group_meeting">GitHub <span aria-hidden="true">↗</span></a></nav></div></header>
+<main id="main" class="article-wrap wrap"><div class="breadcrumb"><a href="../index.html#archive">会议归档</a><span aria-hidden="true">/</span><span>札记 07</span></div><header class="article-header"><p class="eyebrow">MEETING NOTES / 07</p><div class="article-meta"><time datetime="2026-12-03">2026 年 12 月 03 日</time><span>论文研读 · 问题讨论</span><span>约 7 分钟</span></div><h1>Evolving Infra：Agent 推理中的 PD 在线切换与 KV 复用</h1><p class="article-deck">林健研读 Evolving Infra；米家志、刘千里讨论在线切换是否解决原有难题、收益是否依赖 GB300，以及 Agent 负载为何持续偏向 Prefill 或 Decode。</p><div class="tags"><span class="tag">Agent 推理</span><span class="tag">PD 分离</span><span class="tag">KV Cache</span><span class="tag">资源调度</span></div><dl class="contributors"><div><dt>主讲人</dt><dd>林健</dd></div><div><dt>问题共同讨论</dt><dd>米家志、刘千里</dd></div></dl></header><div class="article-layout"><aside class="toc"><details open><summary>本期目录 <span aria-hidden="true">⌄</span></summary><nav aria-label="本期章节"><ol><li class="toc-level-2"><a href="#core">核心思想</a></li><li class="toc-level-3"><a href="#phase-switch">计算角色改变，KV 的可访问性保持独立</a></li><li class="toc-level-3"><a href="#agent-aware">按实际计算量分配节点，按分支引用管理 KV</a></li><li class="toc-level-2"><a href="#results">论文结果与分析</a></li><li class="toc-level-2"><a href="#discussion">家志与千里的三个问题</a></li><li class="toc-level-3"><a href="#q1-switching">是否真正解决了 PD 实例在线切换难的问题，还是绕过原有挑战、选择了更简单的配置？</a></li><li class="toc-level-3"><a href="#q2-hardware">是否只有 GB300 才会出现论文中的问题，其他 GPU 也会遇到吗？</a></li><li class="toc-level-3"><a href="#q3-workload">Agent 负载一定动态变化很剧烈吗？为什么会长时间处于 Prefill-heavy 或 Decode-heavy？</a></li><li class="toc-level-2"><a href="#evidence">系统图、负载图与来源</a></li></ol></nav></details><a class="back-top" href="#top">↑ 返回顶部</a></aside><article class="prose"><h2 id="core">核心思想</h2>
+<p class="core-statement">Agent 的后续请求常会复用已有上下文，但工具调用、子 Agent 和上下文压缩会改变计算需求与 KV 的用途。林健研读 Evolving Infra，讨论如何让节点切换 Prefill / Decode 角色时，不必重启模型，也不让原有 KV 失去复用机会。</p>
+<div class="core-grid">
+  <section><h3 id="phase-switch">计算角色改变，KV 的可访问性保持独立</h3><p>每个节点运行同时支持两阶段的对称引擎，由路由器决定它接收 Prefill 还是 Decode 请求。切换时先移走排队请求，让在途请求原地完成；模型保持常驻，KV 则留在各节点主存组成的共享池中，其他节点仍可经 RDMA 读取。角色切换因此不再必然触发模型重载或前缀重算。</p></section>
+  <section><h3 id="agent-aware">按实际计算量分配节点，按分支引用管理 KV</h3><p>在线模型区分已缓存前缀、未缓存输入和输出工作量，规划器据此调整 P/D 节点比例。KV 目录跟踪活跃分支及上下文版本，优先回收已被压缩替换、分支结束或迁移后留下的无引用副本；路由器结合排队与取回成本预测 TTFT，而不只追逐缓存命中。</p></section>
+</div>
+<h2 id="results">论文结果与分析</h2>
+<p>主实验使用 <strong>36 张 GB300（9 个四卡节点，TP4）</strong>，在 Putnam 数学、Claude Code 编程和 OSWorld 计算机操作任务上测试 GLM-5.2、Kimi K2.6；采用 NVFP4 权重、FP8 KV 和 MTP。以下均为<a href="https://arxiv.org/html/2611.12304v2#S6">论文 §6</a>报告的结果，并非组内复现。</p>
+<ul class="core-points">
+  <li><strong>服务表现：</strong>九组固定负载配置中，相对 Dynamo v1.5.1，吞吐为 1.10–2.73 倍，平均端到端延迟降低 1.15–4.12 倍，P95 TTFT 最大降低 13.92 倍。这些最大值不对应所有任务；Putnam 的部分配置以更高 P95 TTFT 换取吞吐，不能概括为全部指标同时改善。</li>
+  <li><strong>切换口径：</strong>九组配置平均切换耗时为 6.2 秒，包含等待在途请求完成的时间；Dynamo 重启平均为 754 秒。图 3a 的 0.7 秒指特定配置中请求排空后的角色切换，不能当作完整切换耗时。</li>
+  <li><strong>规模边界：</strong>附录扩展到 256 张 GB300 实机；3,072 张 GPU 的结果来自模拟，并假设远端 KV 取回能在 Prefill 开始前完成、不额外计入取回时间。两类证据应分别看待。</li>
+</ul>
+<h2 id="discussion">家志与千里的三个问题</h2>
+<p class="section-intro">米家志、刘千里共同提出以下三个问题，未逐条区分提出人。问题依据用户提供的会议记录；“论文依据”“边界解读”和“验证建议”为阅读论文后补充的整理，不表示会上已经达成结论或完成实验。</p>
+<section class="idea-card">
+  <p class="idea-byline"><span>问题 1 · 共同讨论</span><strong>米家志、刘千里</strong></p>
+  <h3 id="q1-switching">是否真正解决了 PD 实例在线切换难的问题，还是绕过原有挑战、选择了更简单的配置？</h3>
+  <dl class="idea-steps">
+    <div><dt>论文依据</dt><dd>主实验的两阶段都采用 TP4，确实简化了权重布局变化。但<a href="https://arxiv.org/html/2611.12304v2#A4.SS4">附录 D.4</a>还测试了 48 张 B200 上的 TP8 Prefill / ADP8 Decode：让每卡预存两阶段所需注意力权重的并集，额外占用约 10 GB、约为单卡显存的 6%；MoE 层仍保持相同并行方式。两小时运行中的引擎切换累计耗时为 27 秒，对比 Dynamo 的 913 秒，均非单次耗时。</dd></div>
+    <div><dt>边界解读</dt><dd>它通过对称引擎与共享 KV，实质减少了重启和 KV 失联两类成本；同时以常驻权重和额外显存换取切换能力。不能据此推论任意 TP、EP、PP 拓扑都能无代价重分片。附录对跨节点宽 EP 的进一步讨论主要是设计分析，需与 TP8 / ADP8 的实测分开。</dd></div>
+    <div><dt>验证建议</dt><dd>将同布局角色切换、TP / ADP 切换和跨 EP 组变更分开测试，分别记录排空等待、权重搬运、通信组与 CUDA Graph 准备、KV 取回以及额外显存占用，最后比较端到端服务延迟。</dd></div>
+  </dl>
+</section>
+<section class="idea-card">
+  <p class="idea-byline"><span>问题 2 · 共同讨论</span><strong>米家志、刘千里</strong></p>
+  <h3 id="q2-hardware">是否只有 GB300 才会出现论文中的问题，其他 GPU 也会遇到吗？</h3>
+  <dl class="idea-steps">
+    <div><dt>论文依据</dt><dd><a href="https://arxiv.org/html/2611.12304v2#A1.SS1">附录 A.1</a>给出 64 张 H200、DeepSeek-V4-Flash、384 并发 Claude Code 会话的端到端比较；附录 D.4 则使用 B200。因此，角色重启、缓存与路由耦合等问题及相关改进并非只在 GB300 上验证。</dd></div>
+    <div><dt>边界解读</dt><dd>问题的存在与收益幅度要分开。主实验中的 Grace–GPU NVLink-C2C、跨节点 RDMA 和充足主存，有利于共享 KV 与回迁；迁移到 PCIe 平台后，主存到 GPU 的传输可能成为更突出的瓶颈。附录中的其他 GPU 实验支持可迁移性，但不代表主文的所有加速比都可直接外推。</dd></div>
+    <div><dt>验证建议</dt><dd>固定模型、轨迹、并发与 KV 预算，分别测量主存回迁、跨节点取回和重新 Prefill 的成本，再比较调度方案。避免将互连、容量和调度策略的变化混在一个收益数字里。</dd></div>
+  </dl>
+</section>
+<section class="idea-card">
+  <p class="idea-byline"><span>问题 3 · 共同讨论</span><strong>米家志、刘千里</strong></p>
+  <h3 id="q3-workload">Agent 负载一定动态变化很剧烈吗？为什么会长时间处于 Prefill-heavy 或 Decode-heavy？</h3>
+  <dl class="idea-steps">
+    <div><dt>论文依据</dt><dd>不一定。Putnam 的长回答形成偏 Decode 的需求，OSWorld 每步追加截图形成偏 Prefill 的需求；任务结构可以在较长时间内保持稳定。主文既有一小时固定任务实验，也有热身后按三个小时依次运行 Putnam、混合负载、OSWorld 的组合变化实验，后者是人为设置的负载构成，不是所有生产 Agent 都遵循的变化规律。</dd></div>
+    <div><dt>边界解读</dt><dd>单个请求的突发、任务长期偏向某阶段、集群任务构成变化是不同时间尺度。规划器以 600 秒窗口评估切换收益，本身也在避免追随短时突发。<a href="https://arxiv.org/html/2611.12304v2#A4.SS2">附录 D.2</a>指出大集群聚合后的 P/D 需求更稳定，但局部分区仍可能失衡；D.3 还记录了一次切换后排队放大、未达延迟目标的运行。动态切换的价值需要与缓存管理、路由均衡的收益分开衡量。</dd></div>
+    <div><dt>验证建议</dt><dd>保留真实到达时间与工具等待，按多个时间窗口统计未缓存输入、输出工作量、前缀命中和各阶段排队。比较同一引擎上的最佳静态比例与在线比例，判断收益来自长期偏置校准、任务构成变化，还是更好的 KV 复用与路由。</dd></div>
+  </dl>
+</section>
+<h2 id="evidence" class="support-heading">系统图、负载图与来源</h2>
+<details class="evidence"><summary>展开图 1：对称引擎、共享主存与 KV 引用<span aria-hidden="true">＋</span></summary>
+  <div class="evidence-body">
+    <figure><a class="zoom" href="../assets/images/2026-12-03-evolving-infra-overview.png"><img src="../assets/images/2026-12-03-evolving-infra-overview.png" alt="Evolving Infra 图 1：路由器调整 Prefill 和 Decode 节点，共享主存保存按活跃分支计数的 KV；右侧比较 Claude Code 90 并发 Agent 的延迟" loading="lazy"></a><figcaption>图 1，取自 arXiv:2611.12304v2 第 1 页。虚线表示计算角色调整，实线表示 KV 管理；右侧 4.1 倍和 14 倍分别对应 Claude Code 90 并发 Agent 配置中的平均端到端延迟与 P95 TTFT，相对 Dynamo。</figcaption></figure>
+    <p class="evidence-note">机制见<a href="https://arxiv.org/html/2611.12304v2#S4">§4</a>与<a href="https://arxiv.org/html/2611.12304v2#S5">§5</a>；切换统计见 §6.2、附录 C.1；异构并行的条件与累计切换时间见附录 D.4、表 D.3。</p>
+  </div>
+</details>
+<details class="evidence"><summary>展开图 2：任务偏向、负载构成与上下文复用<span aria-hidden="true">＋</span></summary>
+  <div class="evidence-body">
+    <figure><a class="zoom" href="../assets/images/2026-12-03-evolving-infra-workloads.png"><img src="../assets/images/2026-12-03-evolving-infra-workloads.png" alt="Evolving Infra 图 2：左图比较三类 Agent 的输入输出和静态 P/D 配比，中图展示人为改变任务构成的三小时实验，右图比较工具调用、压缩和子 Agent 返回后的等待与 KV 复用" loading="lazy"></a><figcaption>图 2，取自 arXiv:2611.12304v2 第 2 页。2P7D 表示 2 个 Prefill、7 个 Decode 节点。中图按 Putnam、混合、OSWorld 三个时段改变任务构成；右图说明等待较久不一定失去复用，刚压缩过的上下文也不一定仍需要旧 KV。</figcaption></figure>
+    <p class="evidence-note">负载定义与时段设置见<a href="https://arxiv.org/html/2611.12304v2#S6.SS1">§6.1</a>，组合变化见 §6.3，大集群与局部分区的区别见附录 D.2。两张图片均从论文 PDF 裁切，未改动图内数据与标注；按原论文 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> 许可引用。</p>
+  </div>
+</details>
+<p class="evidence-note">研读材料：Hao Kang 等，<a href="https://arxiv.org/abs/2611.12304v2"><cite>Evolving Infra: Agent-Adaptive LLM Serving at Scale</cite></a>（2026-11-12，v2）。<a href="https://github.com/mit-han-lab/EvolvingInfra">作者开源仓库</a>供进一步复现参考；本次未运行系统或重新测量论文结果。</p>
+<details class="source-note"><summary>来源与说明</summary><p>Hao Kang 等《Evolving Infra: Agent-Adaptive LLM Serving at Scale》（arXiv:2611.12304v2，2026-11-12）；主讲人署名与三项讨论问题依据用户补充，论文依据和验证建议为阅读后整理。网页按所列材料与用户补充整理，研究设想和验证安排不表示已完成实验；引用图版权归原作者。</p><a href="../credits.html">查看来源与使用说明 →</a></details><nav class="issue-nav" aria-label="前后期导航"><a href="2026-11-19.html"><small>上一期 · 更早 / 2026-11-19</small><strong>RLinf：强化学习训练中的 GPU 复用与流水调度</strong><span aria-hidden="true">↗</span></a></nav></article></div></main><footer class="site-footer"><div><a class="footer-brand" href="../index.html">系统组 · 研究札记</a><p>记录问题，连接思路，让讨论继续。</p></div><div><a href="https://github.com/haodongwang01/group_meeting">GitHub 源码 ↗</a><p>原创代码 MIT · <a href="../credits.html">内容与图片来源</a></p></div></footer>
+<dialog id="lightbox" aria-label="图片放大查看"><button class="close-dialog" type="button" autofocus aria-label="关闭放大图片">关闭 ×</button><img alt=""><p></p></dialog></body></html>

@@ -1,5 +1,19 @@
 [
   {
+    "date": "2026-12-03",
+    "issue": "07",
+    "title": "Evolving Infra：Agent 推理中的 PD 在线切换与 KV 复用",
+    "summary": "林健研读 Evolving Infra；米家志、刘千里讨论在线切换是否解决原有难题、收益是否依赖 GB300，以及 Agent 负载为何持续偏向 Prefill 或 Decode。",
+    "tags": ["Agent 推理", "PD 分离", "KV Cache", "资源调度"],
+    "type": "论文研读 · 问题讨论",
+    "source": "Hao Kang 等《Evolving Infra: Agent-Adaptive LLM Serving at Scale》（arXiv:2611.12304v2，2026-11-12）；主讲人署名与三项讨论问题依据用户补充，论文依据和验证建议为阅读后整理",
+    "cover": "2026-12-03-evolving-infra-overview.png",
+    "notice": "性能数字为论文报告；主文、附录实测与模拟结果分别注明，三项问题由米家志、刘千里共同讨论。",
+    "speaker": "林健",
+    "contribution_label": "问题共同讨论",
+    "contributors": "米家志、刘千里"
+  },
+  {
     "date": "2026-11-19",
     "issue": "06",
     "title": "RLinf：强化学习训练中的 GPU 复用与流水调度",
