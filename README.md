@@ -54,6 +54,8 @@ python scripts/check.py
 node --check dist/assets/site.js
 ```
 
+发布前的浏览器检查使用 Chrome 和 Node.js 22 或更新版本：运行 `python3 scripts/check_layout.py`，通过 Chrome DevTools 等待全部页面探测完成，再核对手机与桌面布局、目录和图片放大。Chrome 命令默认为 `google-chrome`，可通过 `CHROME_BIN` 指定可执行文件路径。
+
 构建会更新全部页面、目录、前后期导航、归档期数和站点地图。更改域名时设置环境变量 `SITE_URL` 后构建。新增研究主题时，同步更新首页筛选按钮；归档日期范围也应随记录更新。
 
 ## 发布

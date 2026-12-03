@@ -30,6 +30,7 @@ jobs:
         run: |
           python3 scripts/build.py
           python3 scripts/check.py
+          node --check scripts/browser_probe.mjs
           python3 scripts/check_layout.py
           node --check dist/assets/site.js
       - uses: actions/upload-pages-artifact@v4

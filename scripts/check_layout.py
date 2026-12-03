@@ -92,7 +92,8 @@ for (const width of [390, 1280]) {
 }
 document.body.dataset.checkCount = String(checks.length);
 Promise.all(checks).then(results => {
-  if (results.every(result => result.passed)) document.body.dataset.checked = 'yes';
+  document.body.dataset.checked = results.every(result => result.passed) ? 'yes' : 'no';
+  window.dispatchEvent(new Event('meeting-probe-complete'));
 });
 </script>"""
 
@@ -134,10 +135,16 @@ if __name__ == "__main__":
         server.probe = PROBE.replace(b"LATEST_MEETING", json.dumps(url).encode())
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            dom = subprocess.check_output([
-                "google-chrome", "--headless", "--disable-gpu", "--dump-dom",
-                "--virtual-time-budget=4000", f"http://127.0.0.1:{server.server_port}/probe",
-            ], timeout=40)
+            try:
+                dom = subprocess.check_output([
+                    "node", str(DIST.parent / "scripts" / "browser_probe.mjs"),
+                    f"http://127.0.0.1:{server.server_port}/probe",
+                ], stderr=subprocess.STDOUT, timeout=40)
+            except subprocess.CalledProcessError as error:
+                message = error.output.decode().strip().replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    print(f"::error title=Browser probe failed::{message}")
+                raise SystemExit(error.output.decode()) from error
             result = ProbeResult(dom)
             for check in result.results:
                 print(json.dumps(check, ensure_ascii=False))
