@@ -31,7 +31,7 @@
       const original = link.querySelector('img');
       const img = dialog.querySelector('img');
       img.src = link.href; img.alt = original.alt;
-      dialog.querySelector('p').textContent = link.closest('figure').querySelector('figcaption')?.textContent || original.alt;
+      dialog.querySelector('p').textContent = link.closest('figure')?.querySelector('figcaption')?.textContent || original.alt;
       dialog.showModal(); document.body.classList.add('modal-open');
     }));
     dialog.querySelector('button').addEventListener('click', () => dialog.close());

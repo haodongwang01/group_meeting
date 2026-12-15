@@ -49,6 +49,25 @@ def inline(text, asset_prefix):
     return "".join(parts) + escape(text[start:])
 
 
+def table(lines, asset_prefix):
+    """Render pipe-delimited rows, preserving line breaks in column headings."""
+    columns = lines[1].count("|") - 1
+
+    def row(line, tag):
+        if not (line.startswith("|") and line.endswith("|") and line.count("|") == columns + 1):
+            raise ValueError(f"周报表格每行应有 {columns} 列：{line}")
+        cells = []
+        for cell in line[1:-1].split("|"):
+            text = "<br>".join(inline(part, asset_prefix) for part in cell.strip().split("<br>"))
+            cells.append(f"<{tag}>{text}</{tag}>")
+        return "<tr>" + "".join(cells) + "</tr>"
+
+    header = row(lines[0], "th")
+    body = "".join(row(line, "td") for line in lines[2:])
+    return (f'<div class="table-scroll"><table><thead>{header}</thead>'
+            f'<tbody>{body}</tbody></table></div>')
+
+
 def blocks(lines, asset_prefix):
     result = []
     paragraph = []
@@ -56,7 +75,10 @@ def blocks(lines, asset_prefix):
 
     def flush():
         if paragraph:
-            result.append("<p>" + inline(" ".join(paragraph), asset_prefix) + "</p>")
+            if len(paragraph) > 1 and re.fullmatch(r"\|(?: *-{3,} *\|)+", paragraph[1]):
+                result.append(table(paragraph, asset_prefix))
+            else:
+                result.append("<p>" + inline(" ".join(paragraph), asset_prefix) + "</p>")
             paragraph.clear()
         if items:
             result.append("<ul>" + "".join(f"<li>{inline(item, asset_prefix)}</li>" for item in items) + "</ul>")
@@ -65,6 +87,9 @@ def blocks(lines, asset_prefix):
     for line in lines:
         if not line:
             flush()
+        elif line.startswith("### "):
+            flush()
+            result.append("<h3>" + inline(line[4:], asset_prefix) + "</h3>")
         elif line.startswith(("- ", "* ")):
             if paragraph:
                 flush()

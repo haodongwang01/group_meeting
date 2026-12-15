@@ -24,12 +24,19 @@
 .w-name:hover,.w-date:hover,.w-bar h2 a:hover {text-decoration:underline}
 .w-empty {display:flex;align-items:baseline;justify-content:space-between;color:var(--muted)}
 .w-empty a,.w-report>a {color:var(--green);font-size:14px}
+.w-report {min-width:0}
 .w-report dl {margin:14px 0;padding:14px 18px;background:var(--pale)}
 .w-report dl>div+div {margin-top:12px}
 .w-report dt {font-weight:600}
 .w-report dd {margin:3px 0}
 .w-report p,.w-report ul {margin:0 0 5px}
 .w-report ul {padding-left:1.4rem}
+.w-report h3 {margin:18px 0 6px;font-size:1rem;color:var(--green)}
+.w-report .table-scroll {margin:12px 0}
+.w-report table {width:100%;border-collapse:collapse;font-size:14px;line-height:1.5;background:white;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.w-report th,.w-report td {padding:8px 10px;border:1px solid var(--line);text-align:left}
+.w-report th {background:var(--ink);color:white;white-space:nowrap}
+.w-report td:first-child {white-space:nowrap}
 @media(max-width:650px) {
  .w-teaser {margin-bottom:20px}
  .w-teaser>a {gap:4px 14px;padding:12px 16px}
