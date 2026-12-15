@@ -106,7 +106,9 @@ def read_report(path, placeholder):
 
 
 def build_weekly(source, repo, shell, write):
-    current = max(START, current_monday())
+    current = current_monday()
+    # Each week needs a submission link even before its first report arrives.
+    weeks = [current - timedelta(weeks=i) for i in range((current - START).days // 7 + 1)]
     template = (source / "TEMPLATE.md").read_text(encoding="utf-8").strip()
     reports = {}
     existing = set()
@@ -119,8 +121,6 @@ def build_weekly(source, repo, shell, write):
         report = read_report(path, template.splitlines()[0])
         if report:
             reports[key] = report
-
-    weeks = sorted({week for week, _ in existing if week <= current}, reverse=True)
 
     guide = f"{repo}/blob/main/content/weekly/README.md"
     paths = []
@@ -154,7 +154,8 @@ def build_weekly(source, repo, shell, write):
         links = "".join(f'<a href="{w}.html"'
                         + (' aria-current="page"' if w == week else '')
                         + f'>{week_label(w)}</a>' for w in weeks)
-        return f'<details class="w-weeks"><summary>切换周次</summary><nav aria-label="选择周次">{links}</nav></details>'
+        return (f'<details class="w-weeks"><summary>切换周次（共 {len(weeks)} 周）</summary>'
+                f'<nav aria-label="选择周次">{links}</nav></details>')
 
     for week in weeks:
         rows = "".join(
