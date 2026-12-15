@@ -32,6 +32,8 @@
 .w-report p,.w-report ul {margin:0 0 5px}
 .w-report ul {padding-left:1.4rem}
 .w-report h3 {margin:18px 0 6px;font-size:1rem;color:var(--green)}
+.w-report .zoom {margin:14px 0;text-decoration:none}
+.w-report .zoom img {margin-inline:auto}
 .w-report .table-scroll {margin:12px 0}
 .w-report table {width:100%;border-collapse:collapse;font-size:14px;line-height:1.5;background:white;overflow-wrap:normal;font-variant-numeric:tabular-nums}
 .w-report th,.w-report td {padding:8px 10px;border:1px solid var(--line);text-align:left}

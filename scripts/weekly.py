@@ -109,7 +109,7 @@ def read_report(path, placeholder):
     first, *rest = text.splitlines()
     if not first.startswith("# "):
         raise ValueError(f"{path}: 请以「# 一句话结论」开头")
-    title = first[2:].strip()
+    title = "" if first == placeholder else first[2:].strip()
     sections = {}
     heading = None
     for raw in rest:
@@ -121,11 +121,16 @@ def read_report(path, placeholder):
             sections[heading] = []
         elif heading is not None:
             sections[heading].append(line)
+        elif line and first == placeholder and not title:
+            # Some authors write the summary just below the template prompt.
+            title = line
         elif line:
             raise ValueError(f"{path}: 请在「## 本周进展」下填写正文")
     if not any(any(lines) for lines in sections.values()):
         return None
-    if not title or first == placeholder or set(sections) != set(HEADINGS) or not any(sections["本周进展"]):
+    if first == placeholder and not title:
+        title = "本周进展与计划"
+    if not title or set(sections) != set(HEADINGS) or not any(sections["本周进展"]):
         raise ValueError(f"{path}: 请填写一句话结论、本周进展，并保留模板的三个小标题")
     return title, sections
 
