@@ -1,5 +1,19 @@
 [
   {
+    "date": "2026-12-17",
+    "issue": "08",
+    "title": "多轮对话中的 KV 块访问模式",
+    "summary": "游嘉玮在 MiniMax 上观察到，75% 的历史 KV 访问集中在 10% 的块上。他提出优先加载这些热块，让 GPU 在计算的同时预取后续数据。",
+    "tags": ["KV Cache", "稀疏注意力"],
+    "type": "阶段汇报 · 方案讨论",
+    "source": "游嘉玮《多轮对话中的 KV 块访问模式》演示文稿第 1–6 页及演讲备注",
+    "cover": "2026-12-17-kv-schedule.png",
+    "notice": "米家志、吴鹏飞分别就 MSA 的跨模型表现和热块优先调度的适用场景提问。",
+    "speaker": "游嘉玮",
+    "contribution_label": "提问人",
+    "contributors": "米家志、吴鹏飞"
+  },
+  {
     "date": "2026-12-03",
     "issue": "07",
     "title": "Evolving Infra：Agent 推理中的 PD 在线切换与 KV 复用",

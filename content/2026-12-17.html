@@ -1,0 +1,57 @@
+<h2 id="core">核心思想</h2>
+<p class="core-statement">长对话里，用户只追问一句，为什么模型仍要读回大量数据？采用全注意力时，每个新增 Query 都要访问全部历史 KV。高并发下，系统会把部分历史 KV 卸载到 CPU 内存，下一轮再传回 GPU。汇报引用的 Strata 实验显示，等待 KV 传输的时间最高占预填充（Prefill）时间的 70%。</p>
+<div class="core-grid">
+  <section><h3 id="which-blocks">这一轮需要读回哪些块？</h3><p>原生稀疏注意力让每个 Query 只选取部分历史 KV 块。若系统在计算当前层时仍预取下一层的全部历史 KV，模型跳过的块也会占用传输带宽。把本轮所有 Query 选中的块合并去重，就能知道这一层实际需要读回哪些块。</p></section>
+  <section><h3 id="which-first">同样大小的块，先读哪一个？</h3><p>两个块传到 GPU 所需的时间相近，但一个块可能只供几个 Query 使用，另一个却要参与上千个 Query 的计算。游嘉玮提出，先读本轮被更多 Query 选中的块。GPU 计算这些热块时，系统就有时间预取后续块。</p></section>
+</div>
+
+<h2 id="results">MiniMax 的 KV 块访问特征</h2>
+<p>游嘉玮在 <strong>MiniMax-M3.1-Flash</strong> 上统计了每轮读取的历史块数和每个块的访问次数。</p>
+<ul class="core-points">
+  <li><strong>单轮增量影响读取范围。</strong>每轮新增 128 个 token 时，合并去重后平均只需读取约 10% 的历史块。增量为 4K–8K 个 token 时，第 2、3、4 轮的平均读取比例分别为 68.40%、77.29% 和 69.08%。</li>
+  <li><strong>少数块被反复选中。</strong>按访问次数排序，排在前 10% 的块占总访问次数的 75%。以第 16 层的 KV 组 3 为例，在第 2–5 轮中，访问最频繁的 4 个块就占了该组访问次数的 41.9%。</li>
+  <li><strong>高频块的计算时间更长。</strong>每轮被访问 1–9 次的块，计算活跃时间中位数为 18.1 微秒。每轮被访问至少 1 万次的块，中位数达到 3,898 微秒，约为前者的 215 倍。</li>
+</ul>
+
+<h2 id="scheduling">从按块计算到热块优先加载</h2>
+<p><strong>按块计算，减少显存中的重复读取。</strong>图 5 中，Q1 到 Q4 都选中了块 A。按 Query 分配任务（Q→K）时，4 个 GPU 线程块（CTA）各自读取一次 A。MiniMax 的 MSA 将选块表倒排，按 KV 块组织计算（K→Q）。这样，两个 CTA 各处理一对共享 A 的 Query，最后再按 Query 合并各块的局部结果。按块计算减少了重复读取，也提高了 Tensor Core 的利用率。MSA 论文报告的算子加速比为 1.4–1.9 倍。</p>
+<p><strong>先取热块，减少 GPU 等待。</strong>图 6 中，每个块都要花 3 个时间单位传输。按编号边传边算时，GPU 只用 1 个时间单位就算完了 A，接下来要等 2 个时间单位才能拿到 B。算完 B，又要等 2 个时间单位才能拿到 C。换成先取热块 C，GPU 计算 C 需要 7 个时间单位，足够系统把 D 和 E 都传过来。</p>
+<p class="core-takeaway">三种方案传输同样的六个块。等全部到齐再算，完成时间为 <strong>t = 36</strong>。按编号边传边算，完成时间提前到 <strong>t = 25</strong>。先取 C 省去了两次等待，GPU 从 t = 3 连续计算到 <strong>t = 21</strong>。</p>
+
+<h2 id="discussion">家志与鹏飞的两个问题</h2>
+<section class="idea-card" aria-labelledby="q1-msa">
+  <p class="idea-byline"><span>问题 1 · 模型通用性</span><strong>米家志</strong></p>
+  <h3 id="q1-msa">MSA 按 KV 块聚合 Query，换到其他稀疏注意力模型上也能加速吗？</h3>
+  <dl class="idea-steps">
+    <div><dt>游嘉玮</dt><dd>在 MiniMax 上，改用 MSA 确实能加速计算。其他受测模型改用同样的计算方式后，延迟都有不同程度的增加。</dd></div>
+    <div><dt>如何判断</dt><dd>可以先看有多少 Query 会选中同一个块。共享同一块的 Query 越多，一次读取就能支持越多计算。若各个 Query 选中的块比较分散，省下的显存读取时间就可能抵不过重排索引和合并局部结果的开销。</dd></div>
+  </dl>
+</section>
+<section class="idea-card" aria-labelledby="q2-context">
+  <p class="idea-byline"><span>问题 2 · 适用场景</span><strong>吴鹏飞</strong></p>
+  <h3 id="q2-context">热块优先适合哪类多轮对话？每轮追加大段内容时，收益会怎样变化？</h3>
+  <dl class="idea-steps">
+    <div><dt>游嘉玮</dt><dd>目前更适合<strong>长历史、短增量</strong>的多轮对话，单轮新增量大致在 <strong>1K 个 token 以内</strong>。例如，用户先给出一份长文档，再围绕其中的细节连续追问，每轮只补充几句话。</dd></div>
+    <div><dt>增量影响</dt><dd>短追问通常只需读回少量历史块。如果每轮再贴入几千个 token 的材料，各个 Query 选中的块合并后可能覆盖大半历史，按需加载能省下的传输量随之减少。此时，调整加载顺序还能节省多少时间，取决于计算热块时能传完多少后续块。</dd></div>
+  </dl>
+</section>
+
+<h2 id="evidence" class="support-heading">访问统计与调度图</h2>
+<details class="evidence"><summary>展开图 1、2 · 历史 KV 的传输等待与读取比例<span aria-hidden="true">＋</span></summary>
+  <div class="evidence-body">
+    <figure><a class="zoom" href="../assets/images/2026-12-17-kv-stall.png"><img src="../assets/images/2026-12-17-kv-stall.png" alt="Strata 对比三种配置的累计 I/O 等待占比，页大小为 32 的红色虚线最高达到约 70%" loading="lazy"></a><figcaption>图 1，截自汇报第 1 页引用的 Strata 实验图。横轴是加载的历史 token 数与本轮新增 token 数之比。沿右轴读红色虚线，可看到页大小为 32 时的累计 I/O 等待占比。</figcaption></figure>
+    <figure><a class="zoom" href="../assets/images/2026-12-17-kv-fetch.png"><img src="../assets/images/2026-12-17-kv-fetch.png" alt="左侧展示各个 Query 选取的历史块，右侧展示 MiniMax-M3.1-Flash 单轮新增 4K 至 8K 个 token 时第 2 至 4 轮的读取比例" loading="lazy"></a><figcaption>图 2，截自汇报第 2 页。左图中 Q7 和 Q8 都选中了 B4，统计该轮需要读取的块数时，B4 只计一次。右图红线标出各轮的平均读取比例。</figcaption></figure>
+  </div>
+</details>
+<details class="evidence"><summary>展开图 3、4 · 每个块被访问多少次，计算多久<span aria-hidden="true">＋</span></summary>
+  <div class="evidence-body">
+    <figure><a class="zoom" href="../assets/images/2026-12-17-kv-access.png"><img src="../assets/images/2026-12-17-kv-access.png" alt="MiniMax-M3.1-Flash 第 16 层 KV 组 3 在第 2 至 5 轮的访问分布，前 4 个高频块占访问次数的 41.9%" loading="lazy"></a><figcaption>图 3，截自汇报第 3 页。横轴按 KV 块的逻辑编号排列，纵轴按千次计。少数高峰对应大量 Query 反复选中的块。</figcaption></figure>
+    <figure><a class="zoom" href="../assets/images/2026-12-17-kv-active-time.png"><img src="../assets/images/2026-12-17-kv-active-time.png" alt="按每块每轮访问次数分为五组，计算活跃时间中位数依次为 18.1、89.9、286、1,087 和 3,898 微秒" loading="lazy"></a><figcaption>图 4，截自汇报第 4 页。圆点标出每组的计算活跃时间中位数，竖线覆盖第 10 至第 90 百分位。红字表示各组中位数与最低频组的比值。</figcaption></figure>
+  </div>
+</details>
+<details class="evidence" id="timelines"><summary>展开图 5、6 · MSA 线程块分工与三种加载顺序<span aria-hidden="true">＋</span></summary>
+  <div class="evidence-body">
+    <figure><a class="zoom" href="../assets/images/2026-12-17-msa-cta.png"><img src="../assets/images/2026-12-17-msa-cta.png" alt="按 Query 调度时四个 CTA 分别读取 A，按 KV 块调度时两个 CTA 分别用 A 处理 Q1、Q2 和 Q3、Q4" loading="lazy"></a><figcaption>图 5，截自汇报第 5 页。对照两侧橙色的块 A，左侧按 Query 遍历选中的块，右侧把访问 A 的四个 Query 分成两组并行计算。</figcaption></figure>
+    <figure><a class="zoom" href="../assets/images/2026-12-17-kv-schedule.png"><img src="../assets/images/2026-12-17-kv-schedule.png" alt="六个等大 KV 块的 GPU 与 I/O 时间线，先拉齐再算、按编号边拉边算和热块优先分别在 36、25、21 完成" loading="lazy"></a><figcaption>图 6，截自汇报第 6 页。对照中、下两行的 GPU 时间线。优先加载 C 后，D 和 E 在 t = 9 时已全部到达，GPU 在 t = 10 算完 C 后可以接着计算 D。</figcaption></figure>
+  </div>
+</details>
