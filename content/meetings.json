@@ -1,10 +1,31 @@
 [
   {
+    "date": "2026-12-22",
+    "issue": "09",
+    "title": "在变化的世界里思考：迈向实时全双工 Computer Use",
+    "summary": "米家志把问题拆成两个：什么时候该让模型思考，以及模型思考时如何持续接收新画面。汇报先回顾了 Sonata、DIAL 两种判断思考时机的方法，再提出用独立的验证器检查新帧是否让原计划失效。",
+    "tags": [
+      "全双工",
+      "Computer Use",
+      "自适应推理"
+    ],
+    "type": "阶段汇报 · 方案讨论",
+    "source": "米家志《Thinking in a Changing World: Towards Real-Time, Full-Duplex Computer Use Agents》演示文稿（2026-12-22，会后有更新）及腾讯会议元宝笔记",
+    "cover": "2026-12-22-verifier-flow.png",
+    "notice": "图 1、图 2 截自演示文稿第 19、22 页；图 3 为根据第 4 页数据绘制的示意图。刘千里、王浩东、林健分别就 Skydive 的实现路径、多用户成本、验证器评测和原生全双工路线提问。",
+    "speaker": "米家志",
+    "contribution_label": "提问人",
+    "contributors": "刘千里、王浩东、林健"
+  },
+  {
     "date": "2026-12-17",
     "issue": "08",
     "title": "多轮对话中的 KV 块访问模式",
     "summary": "游嘉玮在 MiniMax 上观察到，75% 的历史 KV 访问集中在 10% 的块上。他提出优先加载这些热块，让 GPU 在计算的同时预取后续数据。",
-    "tags": ["KV Cache", "稀疏注意力"],
+    "tags": [
+      "KV Cache",
+      "稀疏注意力"
+    ],
     "type": "阶段汇报 · 方案讨论",
     "source": "游嘉玮《多轮对话中的 KV 块访问模式》演示文稿第 1–6 页及演讲备注",
     "cover": "2026-12-17-kv-schedule.png",
@@ -18,7 +39,12 @@
     "issue": "07",
     "title": "Evolving Infra：Agent 推理中的 PD 在线切换与 KV 复用",
     "summary": "林健研读 Evolving Infra；米家志、刘千里讨论在线切换是否解决原有难题、收益是否依赖 GB300，以及 Agent 负载为何持续偏向 Prefill 或 Decode。",
-    "tags": ["Agent 推理", "PD 分离", "KV Cache", "资源调度"],
+    "tags": [
+      "Agent 推理",
+      "PD 分离",
+      "KV Cache",
+      "资源调度"
+    ],
     "type": "论文研读 · 问题讨论",
     "source": "Hao Kang 等《Evolving Infra: Agent-Adaptive LLM Serving at Scale》（arXiv:2611.12304v2，2026-11-12）；主讲人署名与三项讨论问题依据用户补充，论文依据和验证建议为阅读后整理",
     "cover": "2026-12-03-evolving-infra-overview.png",

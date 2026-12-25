@@ -1,0 +1,81 @@
+<h2 id="core">核心思想</h2>
+<p class="core-statement">Skydive 展示了实时全双工的 Computer Use：桌面画面持续送给模型，模型边看边做决策，不需要等上一轮动作执行完。但现有系统要么关闭思考来换取速度，要么在长推理期间错过新到的画面。米家志把问题拆成两个研究问题。</p>
+<div class="core-grid">
+  <section><h3 id="rq1">RQ1：什么时候该思考？</h3><p>自适应推理已有不少积累。Sonata 用 prefill 状态低代价地预测“直接作答是否已足够可靠”，DIAL 则估计多花计算能否带来更高回报。两者都在思考开始之前做决定。</p></section>
+  <section><h3 id="rq2">RQ2：思考时如何不丢新画面？</h3><p>模型已经开始思考后，哪些新观测应当打断它？本工作的提议是：用一个独立的验证器并行检查新观测，只有当原计划的前提不再成立时才中断思考。</p></section>
+</div>
+<h2 id="latency">从 Skydive 到 Freefall：延迟与串行问题</h2>
+<p>OpenAI 的 Skydive 演示中，模型一边给石头剪刀布记分，一边在对手赢的那一刻截图：等玩家放下手，照片就来不及拍了。模型截图的同时，下一局已经开始。米家志用 OpenAI 的蓝色方块任务测量了几种配置的动作延迟（图 3）。</p>
+<ul class="core-points">
+  <li><strong>Skydive 平均 740.1 毫秒。</strong>Freefall 只调用 DeepSeek API 时平均 800.6 毫秒。</li>
+  <li><strong>自部署后降到 268 毫秒。</strong>Freefall 自部署 DeepSeek，采用独立的 prefill、decode worker，配合 CUDA Graphs 和 torch.compile。</li>
+  <li><strong>短回合可以逼近全双工。</strong>只要每次点击决策在下一帧到达前完成，下一回合就能用上最新一帧。蓝色方块实验中，方块只有在点击成功后才移动，所以模型可以沿用原来的截图。</li>
+</ul>
+<p><strong>但长回合就会用旧帧行动。</strong>目标在第 2 帧移动，若模型此时仍从第 1 帧推理，等它给出点击时，第 2、3 帧都已经到了客户端，却没有任何一帧被即将发出点击的模型看到。把采集帧率翻倍也没用，只会让更多帧排在请求外面等待（幻灯片第 6 页）。</p>
+<h2 id="cost">关闭思考的代价</h2>
+<p>把请求缩短的办法之一是关闭思考。在 OSWorld 2.1 的 PowerPoint 任务中，模型要修正两个对话气泡的尾巴：一个指向说话者的嘴，另一个指向 Siri 并穿过黄色圆环（幻灯片第 7 页）。</p>
+<ul class="core-points">
+  <li><strong>关闭思考：</strong>文件完全没有改动，得分 0 / 1，总耗时 10.42 分钟。</li>
+  <li><strong>高推理强度：</strong>两处指针都修好了，但没穿过圆环，得分 0.6 / 1，总耗时 31.13 分钟。</li>
+</ul>
+<p>实验使用 Freefall 搭配 GPT-6.1 Terra 的本地决策模块，每种设置只跑了一次。</p>
+<h2 id="sonata">Sonata：在 prefill 结束时决定思考预算</h2>
+<p><strong>需要多少思考，可以在 prefill 结束时预判。</strong>Sonata（Apple，ICLR 2026）发现，模型不思考时的直接作答正确率越高，推理带来的增益越小。它用最后一层最后一个输入 token 的隐状态训练一个两层 MLP，在运行时直接复用 prefill 的状态，不需要额外过一遍模型。</p>
+<p><strong>按预测分数分配预算。</strong>预测分数高于 0.3 时直接作答；不高于 0.3 时使用模型默认的推理模式。也可以扩展为四档预算：0、1K、4K 个 token，或不设上限。</p>
+<p class="core-takeaway">在 MATH-500 上，Qwen3-32B 的平均延迟从 <strong>32.2 秒降到 21.5 秒</strong>（−33%），每题平均推理 token 从 3,670 降到 2,583，准确率 97.6% → 98.0%（vLLM，NVIDIA B200，batch size 1）。</p>
+<h2 id="dial">DIAL：用反事实估计额外计算的价值</h2>
+<p><strong>不确定性高，不代表多想就有用。</strong>DIAL（NeurIPS 2026）发现，对同一个模型，token 熵与“额外计算带来多少收益”的相关性在不同任务上方向相反：在 APPS 代码生成上是 +0.32，在 HotpotQA 多跳问答上是 −0.33。有几个解法看起来都可行时，多跑测试能帮忙挑出更好的；关键证据缺失时，再采样几次也解决不了不确定性。</p>
+<p><strong>反事实评估。</strong>在轨迹中以固定概率随机抽取决策点，从同一个状态快照分两路：一路按策略直接行动，另一路先花额外计算。两者的期望回报之差，就是这一步额外计算的价值。</p>
+<p><strong>学一个开关。</strong>用 token 熵、证据数量、可选动作等状态特征，为每个环境和骨干模型拟合稀疏逻辑回归，预测额外计算是否有帮助。运行时只有预测概率超过阈值才调用优化器，这个判断不需要额外的 LLM 调用。</p>
+<p class="core-takeaway">在 WebShop 上，DIAL 的任务成功率 43.0% → 43.8%，token 成本降到基线的 <strong>2.50 倍</strong>，而每步都调用优化器需要 5.56 倍。</p>
+<h2 id="verifier">验证器：模型思考时并行检查计划</h2>
+<p>以上的方法都决定“要不要开始思考”。真正的困难出现在推理途中画面发生变化：例如顾客把订单里的红椒换成了青椒，机械臂还在按旧订单思考，最后给出了 KEEP（幻灯片第 18 页）。如果每个画面变化都重新开始，机械臂每次移动都会丢掉已有的推理，哪怕订单并没有变。</p>
+<p><strong>让一个关闭思考的验证器去查前提。</strong>主模型带着任务和旧帧 F0 继续思考。新帧 F1 到达时，验证器把旧帧、主模型已经写出的思考草稿和新帧拼在一起，问一个问题：原计划依赖的前提还成立吗？它只输出一个 token 的判决。yes 就继续解码；no 就中断请求、丢弃待执行的动作并基于最新帧重新规划（图 1）。思考草稿不仅告诉验证器画面变了，还告诉它这个变化是否影响当前这一步。</p>
+<p><strong>验证器能分辨相关变化和干扰。</strong>离线回放中选了两对例子：一对是“有人走进画面”，目标杯子还在时抓取点仍有效，目标杯子不见时旧抓取点失效；另一对是机械臂移动，物品仍符合订单时继续，订单改变时中断。试点研究中，验证器在 4 个用例上全部给出了预期判决，既标记出移动的杯子和改变的订单，也在前提仍成立时建议继续。米家志强调，“继续”的两个判断同样重要：总是中断的 Agent 也能抓到这两类错误，但会在另外两个任务上白白丢掉已经做完的工作。这是小规模离线测试，扩大规模后需要同时统计漏报的变化和不必要的中断。</p>
+<p><strong>判决要赶得上才有用。</strong>订单在主请求开始 500 毫秒后改变，主模型在 3,171 毫秒时开始给出最终答案。验证器单独实测耗时 98.88 毫秒；若在订单改变时立即触发，约 599 毫秒就能拿到 no，估计有 2.57 秒可以介入。两个请求是先后测量的，实时取消尚未验证。另一次重跑中，模型仍然没有选择 RETURN：发现过时计划和从中恢复是两个问题（图 2）。</p>
+<p><strong>下一步：多用户共享节点。</strong>上述方案给每个用户配一个 prefill 节点和一个 decode 节点，一个人就占 16 张 GPU。多个用户共享后，每次验证都会进入 prefill 队列，即使是 99 毫秒的检查，排队太久也会错过截止时间。目标是让同一组 16 张 GPU 服务尽可能多的用户，并让每个判决都及时返回（幻灯片第 23 页）。</p>
+<h2 id="discussion">千里、浩东与林健的四个问题</h2>
+<section class="idea-card" aria-labelledby="q1-infra">
+  <p class="idea-byline"><span>问题 1 · 实现路径</span><strong>刘千里</strong></p>
+  <h3 id="q1-infra">据报道，OpenAI 的芯片方案不做 PD 分离。Skydive 是否依赖特定的 Infra？</h3>
+  <dl class="idea-steps">
+    <div><dt>米家志</dt><dd>Skydive 确实做到了全双工和流式传输，但底层架构没有公开。PD 分离只是最基础的假设。本方案的目标是在不改基模的前提下，用 PD 分离实现带思考的全双工。</dd></div>
+    <div><dt>讨论推测</dt><dd>简单封装 GPT 要约 3 秒，Skydive 约 700 毫秒，单个模型很难达到这样的输入输出速度。Skydive 可能分离了思考模型和执行模型，或由多个模型协同；也可能调整了词表，把复制、截图等常见操作编码为单个 token。它的优势主要在速度，基准分数没有提升，但这并不说明它没用更强的模型。</dd></div>
+  </dl>
+</section>
+<section class="idea-card" aria-labelledby="q2-cost">
+  <p class="idea-byline"><span>问题 2 · 系统成本</span><strong>王浩东</strong></p>
+  <h3 id="q2-cost">现在 batch size 为 1，单用户要占 16 张卡。多用户时怎么调度？用什么指标评价？</h3>
+  <dl class="idea-steps">
+    <div><dt>米家志</dt><dd>视频帧实时到达，prefill 几乎没有空闲，单用户占用大量算力，batch 也难以提高。计划用帧间差分减少新增 token 数，再在 P 节点上提高 batch size。</dd></div>
+    <div><dt>后续</dt><dd>先验证差分方案是否有效，再引入面向多用户并发的调度策略。王浩东认为这部分具有系统调度层面的研究价值。林健也指出，当前设计较为直接，多用户调度等问题更具挑战，值得深入。</dd></div>
+  </dl>
+</section>
+<section class="idea-card" aria-labelledby="q3-verifier">
+  <p class="idea-byline"><span>问题 3 · 验证与评测</span><strong>林健</strong></p>
+  <h3 id="q3-verifier">方案的设计思路与引用论文不同。加验证器难不难？目前用什么测试？</h3>
+  <dl class="idea-steps">
+    <div><dt>米家志</dt><dd>完成方案的主要工作在于加入验证器，但实现并不复杂：拼接原始输入、思考过程和验证提示词，做一次 prefill，模型输出“是”或“否”。</dd></div>
+    <div><dt>测试计划</dt><dd>做端到端对比，主要看执行耗时。测试用例取自 Robot Use 基准，检验环境变化时任务能否正确完成。目前的测试中，凡是环境变化使原有思考不再成立的用例，验证器都正确输出了“否”，并及时中断了思考。</dd></div>
+  </dl>
+</section>
+<section class="idea-card" aria-labelledby="q4-native">
+  <p class="idea-byline"><span>问题 4 · 技术路线</span><strong>王浩东</strong></p>
+  <h3 id="q4-native">能否直接用原生支持全双工的模型，例如 GLM 的 Loop 模型？</h3>
+  <dl class="idea-steps">
+    <div><dt>讨论结论</dt><dd>现有 Loop 模型能力不足。要让模型原生支持实时输入，必须基于现有模型做后训练。当前策略是不动基模、不另训小模型，统一使用一个大基模。</dd></div>
+    <div><dt>待调研</dt><dd>投机解码可能进一步加速推理，具体做法还需检索相关工作确认。</dd></div>
+  </dl>
+</section>
+<h2 id="evidence" class="support-heading">图表与实验结果</h2>
+<details class="evidence"><summary>展开图 1、2 · 验证器工作流与介入时机<span aria-hidden="true">＋</span></summary>
+  <div class="evidence-body">
+    <figure><a class="zoom" href="../assets/images/2026-12-22-verifier-flow.png"><img src="../assets/images/2026-12-22-verifier-flow.png" alt="新帧 F1 到达后，主模型继续从旧帧 F0 推理；关闭思考的验证器拼接旧帧、当前思考草稿和新帧，一次前向输出 yes 或 no。yes 则继续解码，no 则中断并基于新帧重新规划" loading="lazy"></a><figcaption>图 1，截自汇报第 19 页。Prefill 侧，主模型带着任务和旧帧 F0 开始思考；新帧 F1 到达时，验证器把旧帧、已生成的思考草稿（t1–t5）和新帧拼在一起，关闭思考，只输出一个 token 的判决。Decode 侧主模型不被打断，判决为 no 时才中断。</figcaption></figure>
+    <figure><a class="zoom" href="../assets/images/2026-12-22-verifier-timing.png"><img src="../assets/images/2026-12-22-verifier-timing.png" alt="订单在 500 毫秒时改变。基线方案继续按旧订单推理，3,171 毫秒时给出过时的 KEEP；并行检查方案在约 599 毫秒拿到 no 的判决，可基于新订单重新规划" loading="lazy"></a><figcaption>图 2，截自汇报第 22 页。订单在开始推理 500 毫秒后改变。基线继续按旧订单思考，3,171 毫秒才给出已经过时的 KEEP。验证器单独实测耗时 98.88 毫秒，若在订单改变时立即触发，约 599 毫秒就能拿到 no，留有约 2.57 秒可以介入。该图为离线估算，实时中断与重新规划尚未实现。</figcaption></figure>
+  </div>
+</details>
+<details class="evidence"><summary>展开图 3 · 蓝色方块任务的平均延迟<span aria-hidden="true">＋</span></summary>
+  <div class="evidence-body">
+    <figure><svg viewBox="0 0 720 220" role="img" aria-label="蓝色方块点击任务的平均延迟：Freefall 自部署 DeepSeek 268 毫秒，Skydive 740.1 毫秒，Freefall 调用 DeepSeek API 800.6 毫秒" style="width:100%;height:auto;font-family:inherit"><text x="228" y="52" font-size="13" text-anchor="end" fill="#203e45">Freefall · 自部署 DeepSeek</text><rect x="240" y="36" width="125.1" height="22" rx="3" fill="#167566"/><text x="373.1" y="52" font-size="13" fill="#203e45">268 ms</text><text x="228" y="104" font-size="13" text-anchor="end" fill="#203e45">Skydive</text><rect x="240" y="88" width="345.4" height="22" rx="3" fill="#366e88"/><text x="593.4" y="104" font-size="13" fill="#203e45">740.1 ms</text><text x="228" y="156" font-size="13" text-anchor="end" fill="#203e45">Freefall · DeepSeek API</text><rect x="240" y="140" width="373.6" height="22" rx="3" fill="#366e88"/><text x="621.6" y="156" font-size="13" fill="#203e45">800.6 ms</text><text x="240" y="200" font-size="12" fill="#63777b">从方块出现到浏览器收到一次成功点击的平均耗时</text></svg><figcaption>图 3，根据汇报第 4 页的数据绘制。Skydive 与 Freefall 调用 DeepSeek API 测的是从方块出现到浏览器收到一次成功点击的时间；自部署一项为单独测试。</figcaption></figure>
+  </div>
+</details>
