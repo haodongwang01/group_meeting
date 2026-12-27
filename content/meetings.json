@@ -1,5 +1,23 @@
 [
   {
+    "date": "2026-12-23",
+    "issue": "10",
+    "title": "大组会：Real-Time Computer-Use Agents",
+    "summary": "米家志在大组会上汇报实时 Computer-Use Agent：强推理模型的单步决策可以快到 268 毫秒，但长推理期间新画面会被错过。他提出让关闭思考的验证器并行检查新帧，只在原计划失效时中断推理。",
+    "tags": [
+      "全双工",
+      "Computer Use",
+      "自适应推理"
+    ],
+    "type": "大组会 · 研究汇报",
+    "source": "米家志《Thinking in a Changing World: Towards Real-Time, Full-Duplex Computer Use Agents》演示文稿，及 HKUST 大组会 Zoom 录制第 2 段 36:01–59:08 的自动逐字稿",
+    "cover": "2026-12-23-stale-frame.png",
+    "notice": "本段录音未记录到现场问答；数字以演示文稿为准。图 2、图 3 与第 09 期共用。",
+    "speaker": "米家志",
+    "contribution_label": "同场报告",
+    "contributors": "Hualei ZHANG（World Models for Agent Planning）"
+  },
+  {
     "date": "2026-12-22",
     "issue": "09",
     "title": "在变化的世界里思考：迈向实时全双工 Computer Use",

@@ -4,7 +4,7 @@
 
 - 网站地址：https://haodongwang01.github.io/group_meeting/
 - 公开仓库：https://github.com/haodongwang01/group_meeting
-- 内容日期：2026-10-15、2026-10-22、2026-11-04、2026-11-05、2026-11-18、2026-11-19、2026-12-03、2026-12-17
+- 内容日期：2026-10-15、2026-10-22、2026-11-04、2026-11-05、2026-11-18、2026-11-19、2026-12-03、2026-12-17、2026-12-22、2026-12-23
 
 ## 组员周报
 
@@ -26,6 +26,7 @@ python -m http.server 8080 --directory dist
 
 ```text
 content/meetings.json       日期、标题、摘要、标签、来源与封面
+materials/                  作者同意公开的汇报原件（不进入 dist/）
 content/YYYY-MM-DD.html     每期核心思想与 idea，维护入口
 scripts/build.py           标准库构建脚本
 scripts/check.py           内部链接、锚点、图片、正文与元数据检查
